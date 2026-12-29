@@ -48,6 +48,15 @@ input,select,textarea{width:100%;min-height:46px;padding:9px 12px;border:1px sol
  <p class="finding" id="finding">Cargando tus gastos…</p>
  <div class="facts" id="facts"></div>
 </div></header>
+<style>
+.repbar{position:sticky;top:0;z-index:1;background:var(--band);padding:calc(6px + env(safe-area-inset-top,0px)) 0 14px;margin-top:-1px}
+.repbar button{width:100%;min-height:52px;background:var(--bandink);color:var(--band);font-weight:600;font-size:17px}
+.grp{margin-top:26px}.grp h3{font-size:19px;padding-bottom:6px}
+.sub td{font-weight:600;background:var(--track);border:0;padding-left:10px}.sub td:last-child{padding-right:10px}
+.grand{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:28px;padding:16px;border-radius:12px;background:var(--hot);color:#10223a;font-weight:600}
+.grand .num{font-size:28px}
+</style>
+<div class="repbar"><div class="wrap"><button id="bRep">Ver reporte</button></div></div>
 <div class="note" id="note" role="status" hidden><div class="wrap" id="noteText"></div></div>
 
 <style>
@@ -92,6 +101,7 @@ td small{display:block;color:var(--soft);font-size:13px}
    <div><h2>En qué se va el dinero</h2><div id="cats"></div></div>
   </div>
  </section>
+ <section id="vReporte" hidden><h2 id="rt"></h2><label id="gl">Agrupar por<select id="grp"><option value="cat">Categoría</option><option value="date">Día</option></select></label><div id="rl"></div></section>
  <section id="vInforme" hidden><div class="rep" id="rep"></div>
   <div style="margin-top:42px"><h2>Copia de seguridad</h2><p class="muted">Tus gastos viven solo en este teléfono. Si borras los datos del navegador o cambias de equipo, se pierden. Guarda una copia cada mes.</p><div class="acts" style="position:static"><button id="exp">Guardar copia</button><button id="imp">Restaurar copia</button></div><input id="file" type="file" accept=".json,application/json" hidden aria-label="Archivo de copia"></div></section>
 </main>
@@ -274,11 +284,12 @@ function render(){
   $('finding').textContent=!ready?'Cargando tus gastos…':!here.length?'Sin gastos registrados.':!ps?`Gastado en ${here.length} ${here.length>1?'movimientos':'movimiento'}.`:(df?`${Math.abs(df)}% ${df>0?'más':'menos'} que`:'Igual que')+(month===cur?` en ${pn} a esta misma fecha (${usd(ps)}).`:` en ${pn} (${usd(ps)}).`);
   const nd=month===cur?now.getDate():new Date(y,m,0).getDate(),big=here.reduce((b,x)=>!b||x.cents>b.cents?x:b,null);
   const ws=ymd(new Date(now.getFullYear(),now.getMonth(),now.getDate()-(now.getDay()+6)%7));
-  const facts=month===cur&&tab==='G'?[['Hoy',sum(all.filter(x=>x.date===today))],['Esta semana',sum(all.filter(x=>x.date>=ws&&x.date<=today))],['Promedio por día',tot/nd]]:[['Promedio por día',tot/nd],['Gasto más alto',big?.cents||0]];
+  const facts=month===cur&&tab!=='I'?[['Hoy',sum(all.filter(x=>x.date===today))],['Esta semana',sum(all.filter(x=>x.date>=ws&&x.date<=today))],['Promedio por día',tot/nd]]:[['Promedio por día',tot/nd],['Gasto más alto',big?.cents||0]];
   $('facts').innerHTML=facts.map(([k,v])=>`<div><b class="num">${usd(v)}</b><span>${k}</span></div>`).join('');
-  $('vGastos').hidden=tab!=='G';$('vInforme').hidden=tab!=='I';
-  $('tG').toggleAttribute('aria-current',false);$('tI').toggleAttribute('aria-current',false);$('t'+tab).setAttribute('aria-current','page');
+  $('vGastos').hidden=tab!=='G';$('vInforme').hidden=tab!=='I';$('vReporte').hidden=tab!=='R';$('bRep').textContent=tab==='R'?'Volver a la pantalla principal':'Ver reporte';
+  $('tG').removeAttribute('aria-current');$('tI').removeAttribute('aria-current');$('t'+tab)?.setAttribute('aria-current','page');
   $('empty').hidden=!ready||!!here.length;$('body').hidden=!here.length;
+  if(tab==='R'){listado(here,tot);return}
   if(tab==='G'){list(here);$('cats').innerHTML=catRows(here,tot)}else report(here,tot,prevAll,nd,big,cur);
 }
 function list(here){
@@ -287,6 +298,13 @@ function list(here){
   for(const x of a){if(x.date!==d){d=x.date;h+=`<div class="day"><span>${dayName(d)}</span><span class="num">${usd(sum(a.filter(z=>z.date===d)))}</span></div>`}
     h+=`<button class="row" data-id="${esc(x.id)}" aria-label="Editar ${esc(x.concept)}, ${usd(x.cents)}"><b>${esc(x.concept)}</b><span class="num">${usd(x.cents)}</span><small>${esc(x.time)} · ${esc(x.cat)}</small></button>`}
   $('list').innerHTML=h||'<p class="muted">Nada coincide con la búsqueda.</p>';
+}
+function listado(a,tot){
+  const[y,m]=month.split('-'),k=$('grp').value,name=MES[m-1];
+  $('rt').textContent=`Reporte de ${name} ${y}`;$('gl').hidden=!a.length;
+  if(!a.length){$('rl').innerHTML=`<p>No hay gastos registrados en ${name}.</p>`;return}
+  const keys=k==='cat'?byCat(a).map(x=>x[0]):[...new Set(a.map(x=>x.date))];
+  $('rl').innerHTML=keys.map(g=>{const z=a.filter(x=>x[k]===g);return`<div class="grp"><h3>${esc(k==='cat'?g:dayName(g))}</h3><table><thead><tr><th style="width:34%">${k==='cat'?'Fecha':'Hora'}</th><th>En qué</th><th>Valor</th></tr></thead><tbody>${z.map(x=>`<tr><td>${k==='cat'?`${x.date.slice(8)}/${x.date.slice(5,7)}/${y}<small>${esc(x.time)}</small>`:esc(x.time)}</td><td>${esc(x.concept)}${k==='cat'?'':`<small>${esc(x.cat)}</small>`}</td><td class="num">${usd(x.cents)}</td></tr>`).join('')}<tr class="sub"><td colspan="2">Subtotal (${z.length} ${z.length>1?'gastos':'gasto'})</td><td class="num">${usd(sum(z))}</td></tr></tbody></table></div>`}).join('')+`<div class="grand"><span>Total de ${name}</span><span class="num">${usd(tot)}</span></div>`;
 }
 function report(a,tot,prev,nd,big,cur){
   const[y,m]=month.split('-'),name=MES[m-1];
@@ -388,6 +406,7 @@ $('mic').onclick=()=>{
 /* ---------- navegación y datos ---------- */
 $('prev').onclick=()=>{month=shift(month,-1);render()};$('next').onclick=()=>{month=shift(month,1);render()};
 $('tG').onclick=()=>{tab='G';render();scrollTo(0,0)};$('tI').onclick=()=>{tab='I';render();scrollTo(0,0)};
+$('bRep').onclick=()=>{tab=tab==='R'?'G':'R';render();scrollTo(0,0)};$('grp').onchange=()=>render();
 $('q').oninput=$('fcat').onchange=()=>render();
 render();
 
